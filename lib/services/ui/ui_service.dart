@@ -231,10 +231,11 @@ class UIService {
 
   /// 应用窗口背景效果: transparent 全透明 / acrylic 毛玻璃 / opaque 不透明。
   /// 仅 Windows 生效 (系统级 acrylic 窗口效果, 参考 Again 项目)。
-  Future<void> applyWindowEffect(String effect) async {
+  Future<void> applyWindowEffect(String effect, {bool isDark = true}) async {
     if (!Platform.isWindows) return;
+    if (const bool.fromEnvironment('OPAQUE_BG')) return;
     try {
-      Log.info('applyWindowEffect: $effect');
+      Log.info('applyWindowEffect: $effect (isDark=$isDark)');
       switch (effect) {
         case WINDOW_EFFECT_TRANSPARENT:
           await Window.setEffect(
@@ -244,7 +245,7 @@ class UIService {
         case WINDOW_EFFECT_OPAQUE:
           await Window.setEffect(
             effect: WindowEffect.solid,
-            color: const Color(0xFF1E1E28),
+            color: isDark ? const Color(0xFF141416) : const Color(0xFFFFFFFF),
           );
         default: // WINDOW_EFFECT_ACRYLIC
           await Window.setEffect(

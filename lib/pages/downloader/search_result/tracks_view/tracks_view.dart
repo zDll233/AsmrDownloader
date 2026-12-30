@@ -3,48 +3,49 @@ import 'package:asmr_downloader/pages/components/empty_state.dart';
 import 'package:asmr_downloader/pages/components/failure_panel.dart';
 import 'package:asmr_downloader/pages/downloader/search_result/tracks_view/components/download_progress/download_progress.dart';
 import 'package:asmr_downloader/pages/downloader/search_result/tracks_view/components/extension_filter_bar.dart';
+import 'package:asmr_downloader/pages/downloader/search_result/tracks_view/components/tracks.dart';
 import 'package:asmr_downloader/services/asmr_repo/search_failure.dart';
 import 'package:asmr_downloader/services/download/download_providers.dart';
-import 'package:asmr_downloader/pages/downloader/search_result/tracks_view/components/tracks.dart';
 import 'package:asmr_downloader/services/ui/ui_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class TracksView extends ConsumerWidget {
-  const TracksView({super.key, this.horizontalPadding = 20.0});
+  const TracksView({super.key, this.horizontalPadding = 0.0});
   final double horizontalPadding;
 
-  static const _tracksLPadding = 20.0;
+  static const _tracksLPadding = 16.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final appWidth = MediaQuery.of(context).size.width;
     final tracksLoadingState = ref.watch(tracksLoadingStateProvider);
     final showExtFilter = ref.watch(showExtFilterProvider).valueOrNull ?? true;
     final failure = ref.watch(failureProvider);
-    return SizedBox(
-      width: appWidth * 0.6,
-      child: Padding(
-        padding: EdgeInsets.only(right: horizontalPadding, bottom: 10.0),
-        child: tracksLoadingState.when(
+
+    return Padding(
+      padding: EdgeInsets.only(right: horizontalPadding),
+      child: tracksLoadingState.when(
         data: (_) {
           final rootFolder = ref.read(rootFolderProvider);
           if (ref.read(workInfoLoadingStateProvider).value == null ||
               rootFolder == null) {
-            // 搜索失败: 这里显示失败原因, 而不是默认的 No tracks。
             if (failure != null) {
-              return FailurePanel(failure: failure);
+              return FailurePanel(
+                failure: failure,
+                onRetry: ref.read(uiServiceProvider).retry,
+              );
             }
             return const EmptyState(
-              icon: Icons.playlist_play,
-              text: 'No tracks',
+              icon: Icons.queue_music_rounded,
+              text: '暂无音轨文件',
+              detailLines: ['搜索作品后可在此按扩展名筛选并下载'],
             );
           }
 
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DownloadProgress(tracksLPadding: _tracksLPadding),
+              const DownloadProgress(tracksLPadding: _tracksLPadding),
               if (showExtFilter) const ExtensionFilterBar(),
               Expanded(
                 child: Tracks(
@@ -55,13 +56,19 @@ class TracksView extends ConsumerWidget {
             ],
           );
         },
-        loading: () => Center(child: const CircularProgressIndicator()),
+        loading: () => const Center(
+          child: SizedBox(
+            width: 26,
+            height: 26,
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
+        ),
         error: (error, stack) => FailurePanel(
           failure: error is SearchFailureException
               ? error.failure
               : SearchFailure.of(error, stage: SearchStage.tracks),
+          onRetry: ref.read(uiServiceProvider).retry,
         ),
-      ),
       ),
     );
   }

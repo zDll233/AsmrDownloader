@@ -1,6 +1,10 @@
 import 'package:asmr_downloader/common/config_providers.dart';
+import 'package:asmr_downloader/common/const.dart';
 import 'package:asmr_downloader/pages/settings/settings_page.dart';
+import 'package:asmr_downloader/services/ui/theme/apple_tokens.dart';
+import 'package:asmr_downloader/services/ui/theme/theme_provider.dart';
 import 'package:asmr_downloader/utils/json_storage.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,8 +36,6 @@ class _MemStorage extends JsonStorage {
 
 void main() {
   setUp(() {
-    // windows_taskbar 的通道在测试环境没有实现, 不 mock 会让调用的 Future
-    // 一直挂着。
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('com.alexmercerind/windows_taskbar'),
@@ -61,185 +63,192 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [configFileProvider.overrideWithValue(storage)],
-        child: const MaterialApp(home: SettingsPage()),
+        child: MaterialApp(
+          theme: buildAppleTheme(kDefaultThemeSeed, Brightness.dark),
+          home: const SettingsPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     return storage;
   }
 
-  group('设置页新选项', () {
-    testWidgets('窗口分组里有"记住窗口位置/大小"两个开关', (tester) async {
+  CupertinoSwitch switchIn(WidgetTester tester, Key rowKey) =>
+      tester.widget<CupertinoSwitch>(
+        find.descendant(
+          of: find.byKey(rowKey),
+          matching: find.byType(CupertinoSwitch),
+        ),
+      );
+
+  group('苹果风格设置页', () {
+    testWidgets('展示四大分组标题与核心控件', (tester) async {
       await pumpSettings(tester);
 
+      expect(find.text('外观与主题'), findsOneWidget);
+      expect(find.text('下载与界面'), findsOneWidget);
+      expect(find.text('窗口记忆'), findsOneWidget);
+      expect(find.text('关于与更新'), findsOneWidget);
+
+      expect(find.text('主题外观'), findsOneWidget);
+      expect(find.text('强调色'), findsOneWidget);
+      expect(find.text('窗口材质'), findsOneWidget);
+      expect(find.text('显示扩展名过滤条'), findsOneWidget);
       expect(find.text('记住窗口位置'), findsOneWidget);
-      expect(find.text('记住窗口大小'), findsOneWidget);
+      expect(find.text('记住窗口尺寸'), findsOneWidget);
+      expect(find.text('检查更新'), findsOneWidget);
+      expect(find.text('重置所有设置'), findsOneWidget);
     });
 
-    testWidgets('默认值照搬 Again: 位置关、大小开', (tester) async {
-      await pumpSettings(tester);
-
-      // 窗口卡片里的前两个 Switch: 位置 (默认关)、大小 (默认开)。
-      // 第三个是"扩展名过滤条", 不在这里断言。
-      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-      expect(switches.length, greaterThanOrEqualTo(2));
-      expect(switches[0].value, isFalse);
-      expect(switches[1].value, isTrue);
-    });
-
-    testWidgets('切换"记住窗口位置"会写入配置', (tester) async {
+    testWidgets('主题外观切换会写入 themeMode', (tester) async {
       final storage = await pumpSettings(tester);
 
-      await tester.tap(find.byType(Switch).at(0));
+      await tester.tap(find.text('浅色'));
+      await tester.pumpAndSettle();
+      expect(storage.data['themeMode'], kThemeModeLight);
+
+      await tester.tap(find.text('跟随系统'));
+      await tester.pumpAndSettle();
+      expect(storage.data['themeMode'], kThemeModeSystem);
+    });
+
+    testWidgets('点击 7 个苹果预设强调色点会写入 themeSeedColor', (tester) async {
+      final storage = await pumpSettings(tester);
+
+      for (final preset in kAppleAccentPresets) {
+        expect(find.byKey(Key('accent_preset_${preset.hex}')), findsOneWidget);
+      }
+
+      await tester.tap(find.byKey(const Key('accent_preset_#0A84FF')));
       await tester.pumpAndSettle();
 
-      expect(storage.data['rememberWindowPos'], isTrue);
+      expect(storage.data['themeSeedColor'], '#0A84FF');
     });
 
-    testWidgets('已有配置里的开关值会被读出来', (tester) async {
-      await pumpSettings(tester, initial: {
-        'rememberWindowPos': true,
-        'rememberWindowSize': false,
-      });
+    testWidgets('点击自定义按钮打开颜色选择对话框并可写入 themeSeedColor', (tester) async {
+      final storage = await pumpSettings(tester);
 
-      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-      expect(switches[0].value, isTrue);
-      expect(switches[1].value, isFalse);
-    });
-
-    testWidgets('外观分组里有主题色入口', (tester) async {
-      await pumpSettings(tester);
-
-      expect(find.text('外观'), findsOneWidget);
-      expect(find.text('主题色'), findsOneWidget);
-    });
-
-    testWidgets('点击主题色会打开颜色选择对话框', (tester) async {
-      await pumpSettings(tester);
-
-      await tester.tap(find.text('主题色'));
+      await tester.tap(find.byKey(const Key('accent_custom_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('选择颜色'), findsOneWidget);
-      expect(find.text('预设'), findsOneWidget);
+      expect(find.text('精选预设'), findsOneWidget);
 
-      // 取消关闭, 不改配置
-      await tester.tap(find.text('取消'));
-      await tester.pumpAndSettle();
-      expect(find.text('选择颜色'), findsNothing);
-    });
-
-    testWidgets('在颜色对话框里选色并确定, 会写入 themeSeedColor', (tester) async {
-      final storage = await pumpSettings(tester);
-
-      await tester.tap(find.text('主题色'));
-      await tester.pumpAndSettle();
-
-      // 点一个预设色块 (预设第一项是红色 #F44336), 再确定
-      // 色块是 InkWell 包着的方形, 用 ColorPickerDialog.presets 的坐标定位
       final swatches = find.descendant(
         of: find.byType(AlertDialog),
         matching: find.byType(InkWell),
       );
       expect(swatches, findsWidgets);
-      await tester.tap(swatches.first);
+      await tester.tap(swatches.at(1));
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(FilledButton, '确定'));
       await tester.pumpAndSettle();
 
       expect(find.text('选择颜色'), findsNothing);
-      // 写入的应当是合法 #RRGGBB
       final written = storage.data['themeSeedColor'] as String?;
       expect(written, isNotNull);
       expect(written, matches(RegExp(r'^#[0-9A-F]{6}$')));
     });
 
-    testWidgets('危险操作里有"重置所有设置"', (tester) async {
+    testWidgets('窗口记忆与过滤条开关使用 CupertinoSwitch 且默认值正确', (tester) async {
       await pumpSettings(tester);
 
-      expect(find.text('重置所有设置'), findsOneWidget);
-    });
-
-    testWidgets('设置项顺序与 Again 一致 (窗口记忆在背景效果之前)', (tester) async {
-      await pumpSettings(tester);
-
-      final posY = tester.getTopLeft(find.text('记住窗口位置')).dy;
-      final sizeY = tester.getTopLeft(find.text('记住窗口大小')).dy;
-      final effectY = tester.getTopLeft(find.text('窗口背景效果')).dy;
-
-      expect(posY, lessThan(sizeY));
-      expect(sizeY, lessThan(effectY));
-    });
-
-    testWidgets('重置所有设置用 Again 同款图标 (restart_alt)', (tester) async {
-      await pumpSettings(tester);
-
-      // 图标挂在"重置所有设置"这一行的 ListTile 上
-      final tile = find.ancestor(
-        of: find.text('重置所有设置'),
-        matching: find.byType(ListTile),
+      expect(
+        switchIn(tester, const Key('settings_show_ext_filter')).value,
+        isTrue,
       );
-      expect(tile, findsOneWidget);
-      final icon = tester.widget<Icon>(
-        find.descendant(of: tile, matching: find.byType(Icon)),
+      expect(
+        switchIn(tester, const Key('settings_remember_window_pos')).value,
+        isFalse,
       );
-      expect(icon.icon, Icons.restart_alt);
+      expect(
+        switchIn(tester, const Key('settings_remember_window_size')).value,
+        isTrue,
+      );
     });
 
-    testWidgets('检查更新与重置是两张独立卡片, 且不带分节标题', (tester) async {
-      await pumpSettings(tester);
+    testWidgets('切换开关会写入配置并读取初始配置', (tester) async {
+      final storage = await pumpSettings(tester, initial: {
+        'rememberWindowPos': true,
+        'rememberWindowSize': false,
+        'showExtFilter': false,
+      });
 
-      // Again 里最后两项目前没有"关于"/"危险操作"这类标题
-      expect(find.text('关于'), findsNothing);
-      expect(find.text('危险操作'), findsNothing);
-      expect(find.text('检查更新'), findsOneWidget);
-      expect(find.text('重置所有设置'), findsOneWidget);
+      expect(
+        switchIn(tester, const Key('settings_show_ext_filter')).value,
+        isFalse,
+      );
+      expect(
+        switchIn(tester, const Key('settings_remember_window_pos')).value,
+        isTrue,
+      );
+      expect(
+        switchIn(tester, const Key('settings_remember_window_size')).value,
+        isFalse,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('settings_show_ext_filter')),
+          matching: find.byType(CupertinoSwitch),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(storage.data['showExtFilter'], isTrue);
     });
   });
 
   group('重置所有设置', () {
     testWidgets('二次确认后清空配置, 但保留下载路径', (tester) async {
       final storage = await pumpSettings(tester, initial: {
-        'themeSeedColor': '#00BCD4',
-        'windowEffect': 'opaque',
+        'themeMode': kThemeModeLight,
+        'themeSeedColor': '#0A84FF',
+        'windowEffect': WINDOW_EFFECT_OPAQUE,
         'rememberWindowPos': true,
+        'showExtFilter': false,
         'dlPath': 'D:/asmr',
       });
 
-      await tester.tap(find.text('重置所有设置'));
+      await tester.tap(find.byKey(const Key('settings_reset_all')));
       await tester.pumpAndSettle();
 
-      // 确认对话框
-      expect(find.text('将恢复所有设置的默认值, 包括主题色、窗口效果、窗口记忆等。确定继续吗?'),
-          findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, '重置'));
       await tester.pumpAndSettle();
 
-      // 自定义设置都被清掉
+      expect(storage.data['themeMode'], isNull);
       expect(storage.data['themeSeedColor'], isNull);
       expect(storage.data['windowEffect'], isNull);
       expect(storage.data['rememberWindowPos'], isNull);
-      // 下载路径保留
+      expect(storage.data['showExtFilter'], isNull);
       expect(storage.data['dlPath'], 'D:/asmr');
-      // 界面回到默认值
-      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-      expect(switches[0].value, isFalse);
-      expect(switches[1].value, isTrue);
+
+      expect(
+        switchIn(tester, const Key('settings_show_ext_filter')).value,
+        isTrue,
+      );
+      expect(
+        switchIn(tester, const Key('settings_remember_window_pos')).value,
+        isFalse,
+      );
+      expect(
+        switchIn(tester, const Key('settings_remember_window_size')).value,
+        isTrue,
+      );
     });
 
     testWidgets('取消重置时配置不变', (tester) async {
       final storage = await pumpSettings(tester, initial: {
-        'themeSeedColor': '#00BCD4',
+        'themeSeedColor': '#0A84FF',
         'rememberWindowPos': true,
       });
 
-      await tester.tap(find.text('重置所有设置'));
+      await tester.tap(find.byKey(const Key('settings_reset_all')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, '取消'));
       await tester.pumpAndSettle();
 
-      expect(storage.data['themeSeedColor'], '#00BCD4');
+      expect(storage.data['themeSeedColor'], '#0A84FF');
       expect(storage.data['rememberWindowPos'], isTrue);
     });
   });

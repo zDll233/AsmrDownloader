@@ -1,12 +1,13 @@
 import 'package:asmr_downloader/pages/settings/settings_page.dart';
+import 'package:asmr_downloader/services/ui/theme/apple_tokens.dart';
 import 'package:flutter/material.dart';
 
-/// 打开设置页面的按钮 (参考 Again 项目)。
+/// 打开设置页面的按钮 (与兄弟项目 Again 保持统一)。
 class SettingsBtn extends StatelessWidget {
   const SettingsBtn({
     super.key,
-    this.buttonWidth = 46.0,
-    this.buttonHeight = 32.0,
+    this.buttonWidth = 34.0,
+    this.buttonHeight = 34.0,
   });
 
   final double buttonWidth;
@@ -14,27 +15,28 @@ class SettingsBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final apple = context.appleColors;
     return IconButton(
       onPressed: () {
         Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const SettingsPage()),
         );
       },
-      style: ButtonStyle(
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        ),
+      style: IconButton.styleFrom(
+        hoverColor: apple.hoverFill,
+        highlightColor: apple.selectedFill,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
-      iconSize: 20,
+      iconSize: 19,
       padding: EdgeInsets.zero,
       constraints: BoxConstraints.tightFor(
         width: buttonWidth,
         height: buttonHeight,
       ),
       tooltip: '设置',
-      icon: const Icon(
-        Icons.settings_outlined,
-        color: Color.fromRGBO(255, 255, 255, 0.5),
+      icon: Icon(
+        Icons.settings_rounded,
+        color: apple.textSecondary,
       ),
     );
   }

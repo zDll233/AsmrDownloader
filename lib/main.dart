@@ -56,9 +56,14 @@ Future<void> setupWindow(List<String> args) async {
       // DWM 在窗口可见并首次绘制后才真正合成 backdrop,
       // 显示后 80ms 重设一次, 消除启动时延迟。
       final effect = resolveWindowEffect(config);
-      await _applyStartupWindowEffect(effect);
+      final mode = resolveThemeMode(config);
+      final isDark = mode == ThemeMode.dark ||
+          (mode == ThemeMode.system &&
+              WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                  Brightness.dark);
+      await _applyStartupWindowEffect(effect, isDark: isDark);
       Future<void>.delayed(const Duration(milliseconds: 80), () {
-        _applyStartupWindowEffect(effect);
+        _applyStartupWindowEffect(effect, isDark: isDark);
       });
     });
   }
@@ -103,7 +108,11 @@ Future<void> _restoreWindowBoundsBeforeShow(
   }
 }
 
-Future<void> _applyStartupWindowEffect(String effect) async {
+Future<void> _applyStartupWindowEffect(
+  String effect, {
+  bool isDark = true,
+}) async {
+  if (const bool.fromEnvironment('OPAQUE_BG')) return;
   try {
     switch (effect) {
       case WINDOW_EFFECT_TRANSPARENT:
@@ -114,7 +123,7 @@ Future<void> _applyStartupWindowEffect(String effect) async {
       case WINDOW_EFFECT_OPAQUE:
         await Window.setEffect(
           effect: WindowEffect.solid,
-          color: const Color(0xFF1E1E28),
+          color: isDark ? const Color(0xFF141416) : const Color(0xFFFFFFFF),
         );
       default: // WINDOW_EFFECT_ACRYLIC
         await Window.setEffect(

@@ -1,14 +1,10 @@
+import 'package:asmr_downloader/services/ui/theme/apple_tokens.dart';
 import 'package:flutter/material.dart';
 
-/// 液态玻璃效果容器 (参考 Again 项目: 轻透见底 + 1px 顶部亮边)。
-///
-/// 结构:
-/// 1. 极淡的半透明着色 —— 背景 (系统级 acrylic/透明窗口效果) 清晰透出;
-/// 2. 顶部 1px 亮边 + 底部 2px 极淡阴影 (玻璃的厚度收边);
-/// 3. 内容层。
+/// 液态玻璃效果容器 (参考 Again 项目: 轻透见底 + 1px 顶部亮边, 兼容深浅色)。
 ///
 /// 注意: 不要用 BackdropFilter (Windows 透明窗口拿不到桌面背景);
-/// 背景层用 Positioned.fill, 不要用 StackFit.expand (无限高度约束崩溃)。
+/// 背景层用 Positioned.fill, 不要在无界高度下使用 StackFit.expand。
 class LiquidGlass extends StatelessWidget {
   const LiquidGlass({
     super.key,
@@ -28,32 +24,37 @@ class LiquidGlass extends StatelessWidget {
   /// 顶部 1px 亮边 (玻璃受光的克制高光); 需要干净的顶边时可关闭。
   final bool showTopHighlight;
 
-  /// 撑满父级约束 (卡片场景用; 列表场景必须 false,
-  /// StackFit.expand 在无限高度约束下会崩溃)。
+  /// 撑满父级约束 (卡片场景用; 列表场景必须 false)。
   final bool expand;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final apple = context.appleColors;
+    final isDark = apple.isDark;
+    final tintColor = isDark ? apple.card : apple.elevated;
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: Stack(
         fit: expand ? StackFit.expand : StackFit.loose,
         children: [
-          // 玻璃主体: 极淡着色, 让背后内容透出来。
+          // 玻璃主体: 极淡中性着色, 让背后内容透出来。
           Positioned.fill(
             child: ColoredBox(
-              color: scheme.surface.withValues(alpha: tintAlpha),
+              color: tintColor.withValues(
+                alpha:
+                    isDark ? tintAlpha : (tintAlpha + 0.45).clamp(0.0, 0.92),
+              ),
             ),
           ),
-          // 1px 描边 (深色背景下界定卡片边界)。
+          // 极细描边界定卡片边界。
           Positioned.fill(
             child: IgnorePointer(
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(borderRadius),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: apple.hairline,
+                    width: 0.5,
                   ),
                 ),
               ),
@@ -70,11 +71,17 @@ class LiquidGlass extends StatelessWidget {
                   height: 1,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [
-                        Colors.white.withValues(alpha: 0.06),
-                        Colors.white.withValues(alpha: 0.32),
-                        Colors.white.withValues(alpha: 0.06),
-                      ],
+                      colors: isDark
+                          ? [
+                              Colors.white.withValues(alpha: 0.04),
+                              Colors.white.withValues(alpha: 0.22),
+                              Colors.white.withValues(alpha: 0.04),
+                            ]
+                          : [
+                              Colors.white.withValues(alpha: 0.20),
+                              Colors.white.withValues(alpha: 0.70),
+                              Colors.white.withValues(alpha: 0.20),
+                            ],
                     ),
                   ),
                 ),
@@ -94,7 +101,7 @@ class LiquidGlass extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     colors: [
                       Colors.black.withValues(alpha: 0.0),
-                      Colors.black.withValues(alpha: 0.10),
+                      Colors.black.withValues(alpha: isDark ? 0.12 : 0.05),
                     ],
                   ),
                 ),

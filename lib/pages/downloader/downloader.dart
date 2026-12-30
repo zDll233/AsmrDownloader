@@ -1,57 +1,81 @@
+import 'dart:io';
+
+import 'package:asmr_downloader/common/const.dart';
 import 'package:asmr_downloader/pages/downloader/config_settings/components/asmr_api_channel.dart';
 import 'package:asmr_downloader/pages/downloader/config_settings/components/asmr_proxy.dart';
 import 'package:asmr_downloader/pages/downloader/config_settings/components/dl_cover_check.dart';
 import 'package:asmr_downloader/pages/downloader/config_settings/components/dl_path_picker.dart';
-import 'package:asmr_downloader/pages/downloader/search_box/search_box.dart';
 import 'package:asmr_downloader/pages/downloader/search_result/search_result.dart';
+import 'package:asmr_downloader/services/ui/theme/apple_tokens.dart';
+import 'package:asmr_downloader/services/ui/theme/theme_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class Downloader extends StatelessWidget {
+const bool _opaqueBackground = bool.fromEnvironment('OPAQUE_BG');
+
+/// 下载器主页面: 顶部 macOS 紧凑子工具栏 (Control Strip) + 主从双栏结果区。
+class Downloader extends ConsumerWidget {
   const Downloader({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final apple = context.appleColors;
+    final windowEffect =
+        ref.watch(windowEffectProvider).valueOrNull ?? WINDOW_EFFECT_ACRYLIC;
+    final allowTranslucency = Platform.isWindows &&
+        !_opaqueBackground &&
+        windowEffect != WINDOW_EFFECT_OPAQUE;
+
+    final stripBg = apple.sidebarBackgroundFor(
+      windowEffect,
+      allowTranslucency: allowTranslucency,
+    );
+
     return Expanded(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 20.0),
-            child: Row(
-              children: [
-                SearchBox(),
-                const ToolbarDivider(),
-                DownloadPathPicker(),
-                const ToolbarDivider(),
-                DlCoverCheck(),
-                const SizedBox(width: 10),
-                AsmrProxy(),
-                const SizedBox(width: 10),
-                AsmrApiChannel(),
-              ],
+          // macOS 紧凑子工具栏 (Control Strip, 高 46px)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: stripBg,
+              border: Border(
+                bottom: BorderSide(color: apple.hairline, width: 0.5),
+              ),
+            ),
+            child: const SizedBox(
+              height: 46,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    // 左侧: 下载目录药丸选择器 + 打开目录按钮
+                    Expanded(
+                      child: DownloadPathPicker(),
+                    ),
+                    SizedBox(width: 14),
+                    // 右侧: 紧凑选项胶囊组
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DlCoverCheck(),
+                          SizedBox(width: 8),
+                          AsmrProxy(),
+                          SizedBox(width: 8),
+                          AsmrApiChannel(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 20),
-          SearchResult(),
+          // 主体 macOS 主从双栏
+          const SearchResult(),
         ],
-      ),
-    );
-  }
-}
-
-/// 工具栏分组之间的细线分隔。
-class ToolbarDivider extends StatelessWidget {
-  const ToolbarDivider({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-      child: Container(
-        width: 1,
-        height: 24,
-        color: scheme.onSurface.withValues(alpha: 0.15),
       ),
     );
   }
