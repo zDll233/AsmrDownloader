@@ -18,7 +18,12 @@ class DownloadManager {
   final Ref ref;
   DownloadManager(this.ref);
 
+  bool _isCanceled = false;
+  CancelToken? _activeCancelToken;
+
   Future<void> run() async {
+    _isCanceled = false;
+    _activeCancelToken = null;
     await ref.read(uiServiceProvider).resetProgress();
 
     // handle error
@@ -53,7 +58,7 @@ class DownloadManager {
     }
 
     // download cover
-    if (ref.read(dlCoverProvider)) {
+    if (!_isCanceled && ref.read(dlCoverProvider)) {
       ref.read(totalTaskCntProvider.notifier).state++;
       await _downloadCover(p.join(
         voiceWorkPath,
@@ -63,11 +68,16 @@ class DownloadManager {
     }
 
     // download root folder
-    if (rootFolderTaskCnt > 0) {
+    if (!_isCanceled && rootFolderTaskCnt > 0) {
       await _downloadTrackItem(rootFolderSnapshot!, voiceWorkPath);
     }
 
-    // download completed
+    // download completed or canceled
+    _activeCancelToken = null;
+    if (_isCanceled) {
+      ref.read(dlStatusProvider.notifier).state = DownloadStatus.canceled;
+      return;
+    }
 
     ref.read(dlStatusProvider.notifier).state = DownloadStatus.completed;
     await WindowsTaskbar.setFlashTaskbarAppIcon(
@@ -149,12 +159,14 @@ class DownloadManager {
 
   Future<void> _downloadTrackItem(
       TrackItem trackItem, String targetDirPath) async {
+    if (_isCanceled) return;
     final targetPath = p.join(
       targetDirPath,
       getLegalWindowsName(trackItem.title),
     );
     if (trackItem is Folder) {
       for (final child in trackItem.children) {
+        if (_isCanceled) return;
         await _downloadTrackItem(child, targetPath);
       }
     } else if (trackItem is FileAsset) {
@@ -168,6 +180,8 @@ class DownloadManager {
   // 开始下载任务
   /// need to specify task.savePath otherwise it will be empty
   Future<void> _downloadFileAsset(FileAsset task) async {
+    if (_isCanceled) return;
+    _activeCancelToken = task.cancelToken;
     ref.read(currentFileNameProvider.notifier).state = task.title;
     ref.read(processProvider.notifier).state = 0;
     ref.read(currentDlNoProvider.notifier).state++;
@@ -297,6 +311,10 @@ class DownloadManager {
           return false;
         }
       } on DioException catch (e) {
+        if (e.type == DioExceptionType.cancel || _isCanceled) {
+          Log.info('download canceled: $fileName');
+          return false;
+        }
         if (e.response?.statusCode == 416) {
           Log.error('download failed: $fileName\n'
               'statusCode = 416, range incorrect\n'
@@ -306,6 +324,7 @@ class DownloadManager {
 
         Log.warning('download failed: $fileName\n' 'error: $e');
         await Future.delayed(Duration(seconds: 3));
+        if (_isCanceled) return false;
       } catch (e) {
         Log.error('download failed: $fileName\n' 'unhandled error: $e');
         return false;
@@ -313,6 +332,17 @@ class DownloadManager {
         await mergeFile(downloadingFile, tmpFile);
       }
     }
+  }
+
+  /// 取消当前正在进行的下载队列。
+  void cancel() {
+    _isCanceled = true;
+    final token = _activeCancelToken;
+    if (token != null && !token.isCancelled) {
+      token.cancel('下载已取消');
+    }
+    ref.read(dlStatusProvider.notifier).state = DownloadStatus.canceled;
+    Log.info('download canceled by user');
   }
 
   // 取消下载任务
